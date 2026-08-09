@@ -114,7 +114,12 @@ function validatePlayCard(
     }
     if (actorId === rs.bossPlayerId) {
       const target = action.targetId;
-      if (!target || target === "boss" || (rs.playerHPs[target] ?? 0) <= 0) {
+      if (
+        !target ||
+        target === "boss" ||
+        !Object.hasOwn(rs.playerHPs, target) ||
+        (rs.playerHPs[target] ?? 0) <= 0
+      ) {
         return fail(ACTION_INVALID_CARD, "Boss must target a surviving player");
       }
     } else if (action.targetId && action.targetId !== "boss") {
