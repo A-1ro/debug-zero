@@ -433,7 +433,11 @@ export class RoomDurableObject implements DurableObject {
 
   private async deleteRebindToken(playerId: PlayerId): Promise<void> {
     const tokens = await this.loadRebindTokens();
-    if (!(playerId in tokens)) return;
+    // Object.hasOwn, not `in`: playerId is client-supplied (senderId is taken
+    // as-is at initial join) and an Object.prototype-derived id such as
+    // "constructor" is always `in` any plain object via the prototype chain,
+    // which would skip the early return below for a no-op-but-wasteful write.
+    if (!Object.hasOwn(tokens, playerId)) return;
     delete tokens[playerId];
     await this.state.storage.put("rebind_tokens", tokens);
   }
