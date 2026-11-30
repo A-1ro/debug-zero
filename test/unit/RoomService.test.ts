@@ -54,3 +54,58 @@ describe("RoomService.createRoom", () => {
     }
   });
 });
+
+describe("RoomService.getPlayerStrategies", () => {
+  it("rejects a player who has not selected a strategy", () => {
+    const svc = makeService();
+    svc.createRoom({
+      roomId: "ROOM0002",
+      hostId: "host-1",
+      hostName: "Alice",
+      ruleSetId: "basic",
+    });
+
+    const result = svc.getPlayerStrategies("ROOM0002");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errorCode).toBe("SESSION_STRATEGY_NOT_SELECTED");
+    }
+  });
+
+  it("does not treat an Object.prototype key as a selected strategy (prototype pollution guard)", () => {
+    // Regression: a WebSocket-supplied senderId of "constructor"/"toString"/etc.
+    // used to satisfy `!strategies[pid]` via inherited Object.prototype members,
+    // bypassing the "has this player picked a strategy" check without ever
+    // calling selectStrategy(). Object.hasOwn must gate the lookup.
+    const svc = makeService();
+    svc.createRoom({
+      roomId: "constructor",
+      hostId: "constructor",
+      hostName: "Eve",
+      ruleSetId: "basic",
+    });
+
+    const result = svc.getPlayerStrategies("constructor");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errorCode).toBe("SESSION_STRATEGY_NOT_SELECTED");
+    }
+  });
+
+  it("accepts a player once they actually selected a strategy", () => {
+    const svc = makeService();
+    svc.createRoom({
+      roomId: "ROOM0003",
+      hostId: "host-1",
+      hostName: "Alice",
+      ruleSetId: "basic",
+    });
+    svc.selectStrategy({ roomId: "ROOM0003", playerId: "host-1", strategyId: "aggressive" });
+
+    const result = svc.getPlayerStrategies("ROOM0003");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toEqual([{ playerId: "host-1", strategyId: "aggressive" }]);
+    }
+  });
+});

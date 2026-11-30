@@ -287,6 +287,76 @@ describe("validate remove_bug", () => {
 });
 
 // ============================================================
+// raid: boss targeting
+// ============================================================
+
+describe("validate play_card during raid (boss targeting a player)", () => {
+  it("rejects targeting a dead player", () => {
+    const game = makeGame({
+      phase: "raid",
+      hands: { [P1]: [], [P2]: ["3-1"] },
+      raidState: {
+        bossPlayerId: P2, bossHP: 10,
+        playerHPs: { [P1]: 0 },
+        activeBugId: "Odd-Forbidden", roundIndex: 1,
+        turnOrder: [], currentTurnIndex: 0, bossActionsLeft: 1, bossTurn: true,
+      },
+    });
+    const result = validate(
+      game,
+      { type: "play_card", cardId: "3-1", operation: "add", targetId: P1 },
+      ctx(P2),
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errorCode).toBe(ACTION_INVALID_CARD);
+  });
+
+  it("rejects an Object.prototype key as targetId (prototype pollution guard)", () => {
+    // Regression: `(rs.playerHPs[target] ?? 0) <= 0` alone lets a client send
+    // targetId="constructor"/"toString"/etc. — the inherited Object.prototype
+    // member is truthy/non-numeric, so `<= 0` is false and the "must target a
+    // surviving player" check was bypassed even though "constructor" is not a
+    // tracked player at all. Object.hasOwn must gate the lookup first.
+    const game = makeGame({
+      phase: "raid",
+      hands: { [P1]: [], [P2]: ["3-1"] },
+      raidState: {
+        bossPlayerId: P2, bossHP: 10,
+        playerHPs: { [P1]: 5 },
+        activeBugId: "Odd-Forbidden", roundIndex: 1,
+        turnOrder: [], currentTurnIndex: 0, bossActionsLeft: 1, bossTurn: true,
+      },
+    });
+    const result = validate(
+      game,
+      { type: "play_card", cardId: "3-1", operation: "add", targetId: "constructor" as PlayerId },
+      ctx(P2),
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errorCode).toBe(ACTION_INVALID_CARD);
+  });
+
+  it("allows targeting a surviving tracked player", () => {
+    const game = makeGame({
+      phase: "raid",
+      hands: { [P1]: [], [P2]: ["3-1"] },
+      raidState: {
+        bossPlayerId: P2, bossHP: 10,
+        playerHPs: { [P1]: 5 },
+        activeBugId: "Odd-Forbidden", roundIndex: 1,
+        turnOrder: [], currentTurnIndex: 0, bossActionsLeft: 1, bossTurn: true,
+      },
+    });
+    const result = validate(
+      game,
+      { type: "play_card", cardId: "3-1", operation: "add", targetId: P1 },
+      ctx(P2),
+    );
+    expect(result.valid).toBe(true);
+  });
+});
+
+// ============================================================
 // reset_or_raid
 // ============================================================
 

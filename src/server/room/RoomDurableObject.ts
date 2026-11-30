@@ -315,7 +315,7 @@ export class RoomDurableObject implements DurableObject {
       // Takeover guard: the rejoining connection must present the rebind
       // token issued at the original join — senderId alone is guessable.
       const tokens = await this.loadRebindTokens();
-      const decision = verifyRebind(tokens[message.senderId], payload.rebindToken);
+      const decision = verifyRebind(this.getRebindToken(tokens, message.senderId), payload.rebindToken);
       if (!decision.allow) {
         this.sendErrorToConnection(connectionId, room.id, ROOM_REBIND_UNAUTHORIZED,
           "invalid or missing rebind token for this playerId");
@@ -408,6 +408,22 @@ export class RoomDurableObject implements DurableObject {
     return (await this.state.storage.get<Record<PlayerId, string>>("rebind_tokens")) ?? {};
   }
 
+  /**
+   * Read a stored rebind token by playerId, gated with Object.hasOwn.
+   * `tokens[playerId]` alone would resolve an Object.prototype-derived id
+   * such as "constructor" to an inherited function value (truthy, but not a
+   * string), which verifyRebind would then try to treat as a stored token
+   * and crash on `.charCodeAt` inside timingSafeEqualStr. senderId is
+   * entirely client-controlled at initial join (see handleJoinRoom), so a
+   * player literally named "constructor" is reachable from a client.
+   */
+  private getRebindToken(
+    tokens: Record<PlayerId, string>,
+    playerId: PlayerId
+  ): string | undefined {
+    return Object.hasOwn(tokens, playerId) ? tokens[playerId] : undefined;
+  }
+
   /** Generate, persist, and privately deliver a fresh rebind token. */
   private async issueRebindToken(
     playerId: PlayerId,
@@ -433,7 +449,11 @@ export class RoomDurableObject implements DurableObject {
 
   private async deleteRebindToken(playerId: PlayerId): Promise<void> {
     const tokens = await this.loadRebindTokens();
-    if (!(playerId in tokens)) return;
+    // Object.hasOwn, not `in`: playerId is client-supplied (senderId is taken
+    // as-is at initial join) and an Object.prototype-derived id such as
+    // "constructor" is always `in` any plain object via the prototype chain,
+    // which would skip the early return below for a no-op-but-wasteful write.
+    if (!Object.hasOwn(tokens, playerId)) return;
     delete tokens[playerId];
     await this.state.storage.put("rebind_tokens", tokens);
   }

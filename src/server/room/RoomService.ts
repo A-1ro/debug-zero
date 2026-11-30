@@ -355,7 +355,7 @@ export class RoomService {
       .map((p) => p.id);
 
     for (const pid of playerIds) {
-      if (!strategies[pid]) {
+      if (!Object.hasOwn(strategies, pid) || !strategies[pid]) {
         return fail("SESSION_STRATEGY_NOT_SELECTED", `Player ${pid} has not selected a strategy`);
       }
     }
